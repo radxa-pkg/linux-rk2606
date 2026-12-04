@@ -5,19 +5,20 @@ Subject: [PATCH] arm64: configs: add Radxa desktop configuration fragment
 
 Disable the DRM ioctl permission bypass for the desktop graphics stack.
 Disable unrelated Rockchip SoCs for RK3576.
+Enable common camera sensors.
 
 Signed-off-by: Peng Liu <liupeng@radxa.com>
 ---
- src/arch/arm64/configs/radxa_custom.config | 18 ++++++++
- 1 file changed, 18 insertions(+)
+ src/arch/arm64/configs/radxa_custom.config | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
  create mode 100644 src/arch/arm64/configs/radxa_custom.config
 
 diff --git a/src/arch/arm64/configs/radxa_custom.config b/src/arch/arm64/configs/radxa_custom.config
 new file mode 100644
-index 000000000000..6787a6223f2f
+index 000000000000..8b5e583a74e0
 --- /dev/null
 +++ b/src/arch/arm64/configs/radxa_custom.config
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,24 @@
 +# Use standard DRM permissions for the desktop graphics stack.
 +CONFIG_DRM_IGNORE_IOTCL_PERMIT=n
 +
@@ -36,3 +37,9 @@ index 000000000000..6787a6223f2f
 +CONFIG_SERIAL_8250=y
 +CONFIG_SERIAL_8250_DWLIB=y
 +CONFIG_SERIAL_8250_DW=y
++
++CONFIG_VIDEO_IMX214=y
++CONFIG_VIDEO_IMX219=y
++CONFIG_VIDEO_IMX415=y
++CONFIG_VIDEO_IMX708=y
++CONFIG_VIDEO_OV5647=y
