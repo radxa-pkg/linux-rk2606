@@ -28,7 +28,6 @@ index 000000000000..8b5e583a74e0
 +CONFIG_CPU_RK3399=n
 +CONFIG_CPU_RK3528=n
 +CONFIG_CPU_RK3568=n
-+CONFIG_CPU_RK3588=n
 +
 +# cpufreq_interactive uses unexported functions
 +CONFIG_CPU_FREQ_GOV_INTERACTIVE=y
