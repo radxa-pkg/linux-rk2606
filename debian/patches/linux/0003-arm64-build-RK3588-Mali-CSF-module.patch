@@ -1,0 +1,141 @@
+Subject: [PATCH] gpu: arm: build an RK3588 CSF module alongside the JM driver
+
+Build bifrost_kbase for Job Manager GPUs with the common Radxa config.
+When RK3588 support is present, compile the same DDK in a separate
+directory for bifrost_kbase_csf. Keep CSF selection local to its Kbuild
+and embed the firmware only in the CSF driver.
+
+Match the RK3588 vendor GPU node separately from other Valhall GPUs
+and from Panthor. Also reject the wrong module when loaded by name.
+
+CSF contexts already have a fixed EXEC_VA zone at creation. Accept
+valid KBASE_IOCTL_MEM_EXEC_INIT requests without creating it again.
+Keep the existing size checks and the JM allocation path unchanged.
+---
+ src/drivers/gpu/arm/Kbuild                         |  3 +++
+ src/drivers/gpu/arm/bifrost/Kconfig                |  6 +++++
+ .../gpu/arm/bifrost/mali_kbase_core_linux.c        | 27 ++++++++++++++++++----
+ src/drivers/gpu/arm/bifrost/mali_kbase_reg_track.c |  4 ++++
+ src/drivers/gpu/arm/bifrost_csf/Kbuild             | 21 +++++++++++++++++
+ 5 files changed, 56 insertions(+), 5 deletions(-)
+ create mode 100644 src/drivers/gpu/arm/bifrost_csf/Kbuild
+
+diff --git a/src/drivers/gpu/arm/Kbuild b/src/drivers/gpu/arm/Kbuild
+index 136dfe1dfbaf..91b9275c74ab 100644
+--- a/src/drivers/gpu/arm/Kbuild
++++ b/src/drivers/gpu/arm/Kbuild
+@@ -23,5 +23,8 @@ obj-$(CONFIG_MALI_MIDGARD) += midgard/
+ obj-$(CONFIG_MALI400)      += mali400/
+ 
+ obj-$(CONFIG_MALI_BIFROST) += bifrost/
++ifeq ($(CONFIG_MALI_BIFROST_RK3588_CSF),y)
++obj-m += bifrost_csf/
++endif
+ 
+ obj-$(CONFIG_MALI_VALHALL) += valhall/
+diff --git a/src/drivers/gpu/arm/bifrost/Kconfig b/src/drivers/gpu/arm/bifrost/Kconfig
+index 445e8988387c..12d9816abc95 100644
+--- a/src/drivers/gpu/arm/bifrost/Kconfig
++++ b/src/drivers/gpu/arm/bifrost/Kconfig
+@@ -83,8 +83,14 @@ menu "Platform specific options"
+ source "$(MALI_KCONFIG_EXT_PREFIX)drivers/gpu/arm/bifrost/platform/Kconfig"
+ endmenu
+ 
++# The Rockchip module build keeps the common driver in JM mode.
++# Derive the second module from SoC support, with no user-facing switch.
++config MALI_BIFROST_RK3588_CSF
++	def_bool CPU_RK3588 && MALI_BIFROST=m
++
+ config MALI_CSF_SUPPORT
+ 	bool "Enable Mali CSF based GPU support"
++	depends on !ARCH_ROCKCHIP || (CPU_RK3588 && MALI_BIFROST=y)
+ 	default n
+ 	help
+ 	  Enables support for CSF based GPUs.
+diff --git a/src/drivers/gpu/arm/bifrost/mali_kbase_core_linux.c b/src/drivers/gpu/arm/bifrost/mali_kbase_core_linux.c
+index c56f697552db..148c2a5e8a90 100644
+--- a/src/drivers/gpu/arm/bifrost/mali_kbase_core_linux.c
++++ b/src/drivers/gpu/arm/bifrost/mali_kbase_core_linux.c
+@@ -6190,11 +6190,21 @@ static const struct dev_pm_ops kbase_pm_ops = {
+ };
+ 
+ #if IS_ENABLED(CONFIG_OF)
+-static const struct of_device_id kbase_dt_ids[] = { { .compatible = "arm,malit6xx" },
+-						    { .compatible = "arm,mali-midgard" },
+-						    { .compatible = "arm,mali-bifrost" },
+-						    { .compatible = "arm,mali-valhall" },
+-						    { /* sentinel */ } };
++static const struct of_device_id kbase_dt_ids[] = {
++#if defined(CONFIG_MALI_BIFROST_RK3588_CSF) && MALI_USE_CSF
++	{ .name = "gpu-mali", .compatible = "arm,mali-valhall" },
++#else
++	{ .compatible = "arm,malit6xx" },
++	{ .compatible = "arm,mali-midgard" },
++	{ .compatible = "arm,mali-bifrost" },
++#ifdef CONFIG_MALI_BIFROST_RK3588_CSF
++	{ .name = "gpu", .compatible = "arm,mali-valhall" },
++#else
++	{ .compatible = "arm,mali-valhall" },
++#endif
++#endif
++	{ /* sentinel */ }
++};
+ MODULE_DEVICE_TABLE(of, kbase_dt_ids);
+ #endif
+ 
+@@ -6216,6 +6226,13 @@ static int __init kbase_driver_init(void)
+ {
+ 	int ret;
+ 
++#ifdef CONFIG_MALI_BIFROST_RK3588_CSF
++	/* Reject the wrong backend even when a module is loaded by name. */
++	if (MALI_USE_CSF != (of_machine_is_compatible("rockchip,rk3588") ||
++			     of_machine_is_compatible("rockchip,rk3588s")))
++		return -ENODEV;
++#endif
++
+ #if (KERNEL_VERSION(5, 3, 0) <= LINUX_VERSION_CODE)
+ 	mutex_init(&kbase_probe_mutex);
+ #endif
+diff --git a/src/drivers/gpu/arm/bifrost/mali_kbase_reg_track.c b/src/drivers/gpu/arm/bifrost/mali_kbase_reg_track.c
+index b5cc26c2d739..98a63e5ec484 100644
+--- a/src/drivers/gpu/arm/bifrost/mali_kbase_reg_track.c
++++ b/src/drivers/gpu/arm/bifrost/mali_kbase_reg_track.c
+@@ -1237,6 +1237,10 @@ int kbase_region_tracker_init_exec(struct kbase_context *kctx, u64 exec_va_pages
+ 	if (exec_va_pages == 0 || exec_va_pages > KBASE_REG_ZONE_EXEC_VA_MAX_PAGES)
+ 		return -EINVAL;
+ 
++	/* CSF contexts already have a fixed EXEC_VA zone at creation. */
++	if (MALI_USE_CSF)
++		return 0;
++
+ 	kbase_gpu_vm_lock(kctx);
+ 
+ 	/* Verify that we've not already created a EXEC_VA zone, and that the
+diff --git a/src/drivers/gpu/arm/bifrost_csf/Kbuild b/src/drivers/gpu/arm/bifrost_csf/Kbuild
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba65d19f0ad8ccf4eedb4adfd6a0fe34c69c0b1d
+--- /dev/null
++++ b/src/drivers/gpu/arm/bifrost_csf/Kbuild
+@@ -0,0 +1,21 @@
++# SPDX-License-Identifier: GPL-2.0
++# Reuse the Bifrost DDK in a separate object directory. Only this Kbuild
++# selects the CSF object lists and MALI_USE_CSF=1.
++src := $(dir $(src))bifrost
++CONFIG_MALI_CSF_SUPPORT := y
++include $(src)/Kbuild
++
++obj-m := bifrost_kbase_csf.o
++bifrost_kbase_csf-y := $(bifrost_kbase-y)
++bifrost_kbase_csf-m := $(bifrost_kbase-m)
++
++# Only the common JM module exports the shared kbase symbols.
++ccflags-y += -D__DISABLE_EXPORTS
++
++# The firmware source uses a C preprocessor guard and an assembler .incbin.
++CFLAGS_csf/mali_kbase_csf_firmware.o += -DCONFIG_MALI_CSF_INCLUDE_FW=1 -Wa,-I$(srctree)
++$(obj)/csf/mali_kbase_csf_firmware.o: $(src)/mali_csffw.bin
++
++$(obj)/%.o: $(src)/%.c FORCE
++	$(call if_changed_rule,cc_o_c)
++	$(call cmd,force_checksrc)
