@@ -1,3 +1,27 @@
+linux-rk2606 (6.12.81-3) unstable; urgency=medium
+
+  [ Xinming Chen ]
+  * chore: update kernel submodule for RK3572
+  * feat: add Radxa RK3572 kernel metapackages
+  * feat: add RK3572 Trixie release targets
+
+  [ Peng Liu ]
+  * feat: enable camera sensors in Radxa kernel config
+
+  [ Ken ]
+  * feat: add rk3588 series source
+  * feat: add rock 5d deb build
+  * fix: enable CONFIG_CPU_RK3588
+  * fix: build RK3588 CSF module alongside the JM driver
+
+  [ ZHANG Yuntian ]
+  * fix: incorrect patch line count
+
+  [ github-actions[bot] ]
+  * chore: update submodules
+
+ -- "Radxa Computer (Shenzhen) Co., Ltd." <dev@radxa.com>  Tue, 29 Dec 2026 06:57:50 +0000
+
 linux-rk2606 (6.12.81-2) unstable; urgency=medium
 
   [ ZHANG Yuntian ]
